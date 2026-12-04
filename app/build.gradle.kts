@@ -5,14 +5,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-
 val localProperties = Properties().apply {
     val file = rootProject.file("gradle.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-fun configValue(key: String): String = (localProperties.getProperty(key) ?: "")
-    .replace("\\", "\\\\").replace("\"", "\\\"")
-
+fun configValue(key: String): String = (localProperties.getProperty(key) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
 android {
     namespace = "com.bibgg.bhakti"
     compileSdk = 36
@@ -22,14 +19,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
-        buildConfigField("String", "SUPABASE_URL", "\"\${configValue("SUPABASE_URL")}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"\${configValue("SUPABASE_ANON_KEY")}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"" + configValue("SUPABASE_URL") + "\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"" + configValue("SUPABASE_ANON_KEY") + "\"")
     }
     buildFeatures { compose = true; buildConfig = true }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
