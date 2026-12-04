@@ -203,6 +203,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         realtime?.close(1000, "Activity closed")
+        repo.close()
         player.release()
         super.onDestroy()
     }
