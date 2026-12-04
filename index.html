@@ -26,6 +26,15 @@
     }
     header h1 { font-size: 1.35rem; margin-bottom: 4px; }
     header p { color: var(--muted); font-size: 0.9rem; }
+    .status-note {
+      font-size: 0.8rem;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      padding: 8px 12px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
     .controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
     input[type="search"] {
       width: 100%;
@@ -78,7 +87,14 @@
       font-weight: 600;
     }
     .play-btn { background: var(--accent); color: #111; }
-    .dl-btn { background: rgba(255,255,255,0.12); color: var(--text); text-decoration: none; padding: 8px 12px; border-radius: 10px; font-size: 0.85rem; }
+    .dl-btn {
+      background: rgba(255,255,255,0.12);
+      color: var(--text);
+      text-decoration: none;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+    }
     .player-bar {
       position: sticky;
       bottom: 12px;
@@ -96,8 +112,10 @@
   <div class="container">
     <header>
       <h1>Bibgg भक्ति रिंगटोन लाइब्रेरी</h1>
-      <p>गणेश जी और शिव जी के मंत्र, स्तोत्र और ध्यान धुनों का सैंपल कैटलॉग</p>
+      <p>गणेश जी और शिव जी के मंत्र, स्तोत्र और ध्यान धुनों का कैटलॉग (Supabase से लाइव)</p>
     </header>
+
+    <div class="status-note" id="sourceStatus">Supabase कनेक्शन जाँचा जा रहा है...</div>
 
     <div class="controls">
       <input id="searchInput" type="search" placeholder="मंत्र या धुन खोजें (जैसे: महामृत्युंजय, वक्रतुण्ड, तांडव)..." />
@@ -116,23 +134,38 @@
     </div>
   </div>
 
-  <script>
-    let allRingtones = [];
-    let selectedCategory = 'सभी';
-    let searchQuery = '';
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-    const listEl = document.getElementById('ringtoneList');
-    const searchEl = document.getElementById('searchInput');
-    const tabsEl = document.getElementById('categoryTabs');
-    const playerEl = document.getElementById('audioPlayer');
-    const nowPlayingEl = document.getElementById('nowPlaying');
+    // नीचे अपने Supabase प्रोजेक्ट का URL और anon key डालें:
+    const SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+    let allRingtones = [];
+    let selectedCategory = "सभी";
+    let searchQuery = "";
+
+    const listEl = document.getElementById("ringtoneList");
+    const searchEl = document.getElementById("searchInput");
+    const tabsEl = document.getElementById("categoryTabs");
+    const playerEl = document.getElementById("audioPlayer");
+    const nowPlayingEl = document.getElementById("nowPlaying");
+    const statusEl = document.getElementById("sourceStatus");
+
+    function escapeHtml(value = "") {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     function renderList() {
       const filtered = allRingtones.filter((item) => {
-        const matchesCat = selectedCategory === 'सभी' || item.category === selectedCategory;
+        const matchesCat = selectedCategory === "सभी" || item.category === selectedCategory;
         const matchesQuery =
           !searchQuery ||
-          item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (item.title && item.title.toLowerCase().includes(searchQuery.toLowerCase())) ||
           (item.mood && item.mood.toLowerCase().includes(searchQuery.toLowerCase()));
         return matchesCat && matchesQuery;
       });
@@ -143,55 +176,90 @@
       }
 
       listEl.innerHTML = filtered
-        .map(
-          (item) => `
-          <div class="item">
-            <div>
-              <div><strong>${item.title}</strong></div>
-              <div class="meta">
-                <span class="badge">${item.category}</span>
-                <span>${item.mood || ''}</span> • <span>${item.duration_sec}s</span>
+        .map((item) => {
+          const safeTitle = escapeHtml(item.title || "रिंगटोन");
+          const safeCategory = escapeHtml(item.category || "भक्ति");
+          const safeMood = escapeHtml(item.mood || "");
+          const safeUrl = escapeHtml(item.audio_url || "");
+          const dur = Number(item.duration_sec) || 25;
+
+          return `
+            <div class="item">
+              <div>
+                <div><strong>${safeTitle}</strong></div>
+                <div class="meta">
+                  <span class="badge">${safeCategory}</span>
+                  <span>${safeMood}</span> • <span>${dur}s</span>
+                </div>
+              </div>
+              <div class="actions">
+                <button class="btn play-btn" data-title="${safeTitle}" data-url="${safeUrl}">प्ले</button>
+                <a class="dl-btn" href="${safeUrl}" download target="_blank" rel="noopener">सेव</a>
               </div>
             </div>
-            <div class="actions">
-              <button class="btn play-btn" onclick='playTrack(${JSON.stringify(item.title)}, ${JSON.stringify(item.audio_url)})'>प्ले</button>
-              <a class="dl-btn" href="${item.audio_url}" download target="_blank" rel="noopener">सेव</a>
-            </div>
-          </div>
-        `
-        )
-        .join('');
+          `;
+        })
+        .join("");
     }
 
-    function playTrack(title, url) {
-      nowPlayingEl.textContent = 'चल रहा है: ' + title;
+    listEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".play-btn");
+      if (!btn) return;
+      const title = btn.dataset.title || "ट्रैक";
+      const url = btn.dataset.url || "";
+      nowPlayingEl.textContent = "चल रहा है: " + title;
       playerEl.src = url;
       playerEl.play().catch(() => {});
-    }
+    });
 
-    searchEl.addEventListener('input', (e) => {
+    searchEl.addEventListener("input", (e) => {
       searchQuery = e.target.value.trim();
       renderList();
     });
 
-    tabsEl.addEventListener('click', (e) => {
-      const btn = e.target.closest('.tab');
+    tabsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab");
       if (!btn) return;
-      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
-      btn.classList.add('active');
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      btn.classList.add("active");
       selectedCategory = btn.dataset.cat;
       renderList();
     });
 
-    fetch('./data/ringtones.json')
-      .then((res) => res.json())
-      .then((data) => {
-        allRingtones = data;
-        renderList();
-      })
-      .catch(() => {
-        listEl.innerHTML = '<div class="item"><div>कैटलॉग लोड करने में समस्या आई।</div></div>';
-      });
+    async function loadRingtones() {
+      const isConfigured =
+        SUPABASE_URL &&
+        !SUPABASE_URL.includes("YOUR_PROJECT_REF") &&
+        SUPABASE_ANON_KEY &&
+        !SUPABASE_ANON_KEY.includes("YOUR_SUPABASE_ANON_KEY");
+
+      if (isConfigured) {
+        try {
+          const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+          const { data, error } = await supabase
+            .from("ringtones")
+            .select("*")
+            .order("created_at", { ascending: false });
+
+          if (error) throw error;
+          allRingtones = data || [];
+          statusEl.textContent = `Supabase लाइव डेटा चालू है (${allRingtones.length} रिंगटोन)`;
+          renderList();
+          return;
+        } catch (err) {
+          console.error("Supabase error:", err);
+        }
+      }
+
+      // लोकल सैंपल फ़ॉलback जब तक SUPABASE_URL और SUPABASE_ANON_KEY न डाले जाएं
+      const res = await fetch("./data/ringtones.json");
+      allRingtones = await res.json();
+      statusEl.textContent =
+        "अभी सैंपल JSON चल रहा है — index.html में अपना SUPABASE_URL और SUPABASE_ANON_KEY डालते ही डेटा सीधा Supabase से आएगा।";
+      renderList();
+    }
+
+    loadRingtones();
   </script>
 </body>
 </html>
