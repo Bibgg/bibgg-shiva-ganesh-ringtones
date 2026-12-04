@@ -1,0 +1,7 @@
+name = "bibgg-ringtones-sync"
+main = "cloudflare/worker.ts"
+compatibility_date = "2025-01-01"
+
+# Cloudflare Dashboard या Wrangler में ये secrets/vars सेट करें:
+# SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
+# SUPABASE_SERVICE_ROLE_KEY="YOUR_SERVICE_ROLE_KEY"
