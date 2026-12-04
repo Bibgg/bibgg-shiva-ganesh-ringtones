@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -79,6 +80,14 @@ class MainActivity : ComponentActivity() {
             loading = false
             realtime = repo.subscribe {
                 lifecycleScope.launch { try { tracks = repo.fetchRingtones() } catch (_: Exception) { } }
+            }
+        }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(60_000)
+                if (repo.configured) {
+                    try { tracks = repo.fetchRingtones() } catch (_: Exception) { }
+                }
             }
         }
         LaunchedEffect(isPlaying) {
@@ -160,10 +169,19 @@ class MainActivity : ComponentActivity() {
             current?.let { item ->
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)
                     .background(Card, RoundedCornerShape(17.dp)).padding(horizontal = 13.dp, vertical = 8.dp)) {
+                    val equalizer = rememberInfiniteTransition(label = "equalizer")
+                    val barOne by equalizer.animateFloat(5f, 17f, infiniteRepeatable(tween(360), RepeatMode.Reverse), label = "bar1")
+                    val barTwo by equalizer.animateFloat(9f, 22f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "bar2")
+                    val barThree by equalizer.animateFloat(6f, 15f, infiniteRepeatable(tween(430), RepeatMode.Reverse), label = "bar3")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("अभी चल रहा है", color = Gold, fontSize = 10.sp)
                             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        Row(Modifier.height(24.dp).padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf(barOne, barTwo, barThree).forEach { height ->
+                                Box(Modifier.width(3.dp).height(height.dp).background(Gold, RoundedCornerShape(3.dp)))
+                            }
                         }
                         IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
                             Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Gold)
