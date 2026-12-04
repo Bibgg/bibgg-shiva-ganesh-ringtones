@@ -47,11 +47,23 @@ class SupabaseRepository {
                     .put("postgres_changes", JSONArray().put(JSONObject().put("event", "*").put("schema", "public").put("table", "ringtones")))
                 webSocket.send(JSONObject().put("topic", "realtime:public:ringtones").put("event", "phx_join")
                     .put("payload", JSONObject().put("config", config).put("access_token", anonKey)).put("ref", "1").toString())
+                heartbeatTask = heartbeatExecutor.scheduleAtFixedRate({
+                    val heartbeat = JSONObject().put("topic", "phoenix").put("event", "heartbeat")
+                        .put("payload", JSONObject()).put("ref", System.currentTimeMillis().toString())
+                    webSocket.send(heartbeat.toString())
+                }, 20, 25, TimeUnit.SECONDS)
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (text.contains("postgres_changes") || text.contains("INSERT") || text.contains("UPDATE")) onChange()
             }
         })
+        return realtimeSocket
+    }
+
+    fun close() {
+        heartbeatTask?.cancel(true)
+        realtimeSocket?.close(1000, "Activity closed")
+        heartbeatExecutor.shutdownNow()
     }
 
     suspend fun incrementPlayCount(id: String) = withContext(Dispatchers.IO) {
