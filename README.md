@@ -9,7 +9,7 @@ Set SUPABASE_URL and SUPABASE_ANON_KEY in root gradle.properties. Never embed th
 1. Run supabase/schema.sql in the Supabase SQL Editor.
 2. Deploy the cloudinary-webhook Edge Function with JWT verification disabled for Cloudinary delivery.
 3. Supabase Edge Functions provide SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY at runtime.
-4. Add CLOUDINARY_API_SECRET as an Edge Function secret to validate Cloudinary webhook signatures. Signature verification is disabled with a warning if absent; configure it before production.
+4. Set CLOUDINARY_API_SECRET as a required Supabase Edge Function secret (for example with `supabase secrets set CLOUDINARY_API_SECRET=...`). The webhook rejects requests when the secret is missing, the signature is invalid, or the timestamp is older than one hour.
 
 ## Cloudinary
 Webhook notification URL:
