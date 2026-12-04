@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#120d16" />
+  <title>Bibgg — गणेश एवं शिव रिंगटोन ऐप</title>
+  <style>
+    :root {
+      --bg: #120d16;
+      --card: #1e1626;
+      --accent: #f59e0b;
+      --accent-2: #8b5cf6;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
+    .container { max-width: 680px; margin: 0 auto; }
+    header {
+      background: linear-gradient(135deg, rgba(245,158,11,0.18), rgba(139,92,246,0.2));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    header h1 { font-size: 1.35rem; margin-bottom: 4px; }
+    header p { color: var(--muted); font-size: 0.9rem; }
+    .status-note {
+      font-size: 0.8rem;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      padding: 8px 12px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+    input[type="search"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    .tab.active { background: var(--accent); color: #111; font-weight: 600; border-color: transparent; }
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .meta { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 8px;
+      background: rgba(139,92,246,0.22);
+      color: #ddd6fe;
+      font-size: 0.75rem;
+      margin-right: 6px;
+    }
+    .actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
+    button.btn {
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .play-btn { background: var(--accent); color: #111; }
+    .set-btn { background: var(--accent-2); color: #fff; }
+    .dl-btn {
+      background: rgba(255,255,255,0.12);
+      color: var(--text);
+      text-decoration: none;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+    }
+    .player-bar {
+      position: sticky;
+      bottom: 12px;
+      margin-top: 18px;
+      background: #251b30;
+      border: 1px solid rgba(245,158,11,0.45);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    .player-title { font-size: 0.9rem; margin-bottom: 8px; font-weight: 600; }
+    audio { width: 100%; height: 36px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Bibgg भक्ति रिंगटोन ऐप</h1>
+      <p>गणेश जी और शिव जी के मंत्र, स्तोत्र और ध्यान धुनों का Android कैटलॉग (Supabase से लाइव)</p>
+    </header>
+
+    <div class="status-note" id="sourceStatus">Supabase कनेक्शन जाँचा जा रहा है...</div>
+
+    <div class="controls">
+      <input id="searchInput" type="search" placeholder="मंत्र या धुन खोजें (जैसे: महामृत्युंजय, वक्रतुण्ड, तांडव)..." />
+      <div class="tabs" id="categoryTabs">
+        <button class="tab active" data-cat="सभी">सभी</button>
+        <button class="tab" data-cat="गणेश जी">गणेश जी</button>
+        <button class="tab" data-cat="शिव जी">शिव जी</button>
+      </div>
+    </div>
+
+    <div class="list" id="ringtoneList"></div>
+
+    <div class="player-bar">
+      <div class="player-title" id="nowPlaying">कोई ट्रैक चयनित नहीं है</div>
+      <audio id="audioPlayer" controls preload="none"></audio>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+
+    // नीचे अपने Supabase प्रोजेक्ट का URL और anon key डालें:
+    const SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+    let allRingtones = [];
+    let selectedCategory = "सभी";
+    let searchQuery = "";
+
+    const listEl = document.getElementById("ringtoneList");
+    const searchEl = document.getElementById("searchInput");
+    const tabsEl = document.getElementById("categoryTabs");
+    const playerEl = document.getElementById("audioPlayer");
+    const nowPlayingEl = document.getElementById("nowPlaying");
+    const statusEl = document.getElementById("sourceStatus");
+
+    function escapeHtml(value = "") {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function setAndroidRingtone(title, url) {
+      // Android WebView / Capacitor / Kotlin Bridge hook:
+      // यदि Android नेटिव कोड ने window.AndroidRingtone.setRingtone(title, url) दिया है तो उसे कॉल करें
+      if (window.AndroidRingtone && typeof window.AndroidRingtone.setRingtone === "function") {
+        window.AndroidRingtone.setRingtone(title, url);
+        return;
+      }
+      // सामान्य ब्राउज़र या बिना नेटिव ब्रिज वाले WebView में ऑडियो डाउनलोड/सेव करें
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${title || "ringtone"}.mp3`;
+      a.target = "_blank";
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      alert("ऑडियो डाउनलोड/सेव शुरू हो गया है। Android ऐप (APK) में नेटिव ब्रिज जोड़ने पर यह सीधे फ़ोन रिंगटोन सेट करेगा।");
+    }
+
+    function renderList() {
+      const filtered = allRingtones.filter((item) => {
+        const matchesCat = selectedCategory === "सभी" || item.category === selectedCategory;
+        const matchesQuery =
+          !searchQuery ||
+          (item.title && item.title.toLowerCase().includes(searchQuery.toLowerCase())) ||
+          (item.mood && item.mood.toLowerCase().includes(searchQuery.toLowerCase()));
+        return matchesCat && matchesQuery;
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="item"><div>कोई रिंगटोन नहीं मिली।</div></div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .map((item) => {
+          const safeTitle = escapeHtml(item.title || "रिंगटोन");
+          const safeCategory = escapeHtml(item.category || "भक्ति");
+          const safeMood = escapeHtml(item.mood || "");
+          const safeUrl = escapeHtml(item.audio_url || "");
+          const dur = Number(item.duration_sec) || 25;
+
+          return `
+            <div class="item">
+              <div>
+                <div><strong>${safeTitle}</strong></div>
+                <div class="meta">
+                  <span class="badge">${safeCategory}</span>
+                  <span>${safeMood}</span> • <span>${dur}s</span>
+                </div>
+              </div>
+              <div class="actions">
+                <button class="btn play-btn" data-action="play" data-title="${safeTitle}" data-url="${safeUrl}">प्ले</button>
+                <button class="btn set-btn" data-action="set" data-title="${safeTitle}" data-url="${safeUrl}">सेट</button>
+                <a class="dl-btn" href="${safeUrl}" download target="_blank" rel="noopener">सेव</a>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    listEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button.btn");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const title = btn.dataset.title || "ट्रैक";
+      const url = btn.dataset.url || "";
+
+      if (action === "play") {
+        nowPlayingEl.textContent = "चल रहा है: " + title;
+        playerEl.src = url;
+        playerEl.play().catch(() => {});
+      } else if (action === "set") {
+        setAndroidRingtone(title, url);
+      }
+    });
+
+    searchEl.addEventListener("input", (e) => {
+      searchQuery = e.target.value.trim();
+      renderList();
+    });
+
+    tabsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab");
+      if (!btn) return;
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      btn.classList.add("active");
+      selectedCategory = btn.dataset.cat;
+      renderList();
+    });
+
+    async function loadRingtones() {
+      const isConfigured =
+        SUPABASE_URL &&
+        !SUPABASE_URL.includes("YOUR_PROJECT_REF") &&
+        SUPABASE_ANON_KEY &&
+        !SUPABASE_ANON_KEY.includes("YOUR_SUPABASE_ANON_KEY");
+
+      if (isConfigured) {
+        try {
+          const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+          const { data, error } = await supabase
+            .from("ringtones")
+            .select("*")
+            .order("created_at", { ascending: false });
+
+          if (error) throw error;
+          allRingtones = data || [];
+          statusEl.textContent = `Supabase लाइव डेटा चालू है (${allRingtones.length} रिंगटोन)`;
+          renderList();
+          return;
+        } catch (err) {
+          console.error("Supabase error:", err);
+        }
+      }
+
+      const res = await fetch("./data/ringtones.json");
+      allRingtones = await res.json();
+      statusEl.textContent =
+        "अभी सैंपल JSON चल रहा है — index.html में अपना SUPABASE_URL और SUPABASE_ANON_KEY डालते ही डेटा सीधा Supabase से आएगा।";
+      renderList();
+    }
+
+    loadRingtones();
+  </script>
+</body>
+</html>
