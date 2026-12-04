@@ -1,0 +1,17 @@
+package com.bibgg.bhakti
+
+data class Ringtone(
+    val id: String, val title: String, val category: String, val mood: String,
+    val durationSec: Int, val audioUrl: String, val toneType: String, val playsCount: Int = 0
+)
+
+val sampleRingtones = listOf(
+    Ringtone("ganesh-01", "वक्रतुण्ड महाकाय", "गणेश जी", "शांत • आरंभ", 25, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Ringtone"),
+    Ringtone("ganesh-02", "ॐ गं गणपतये नमः", "गणेश जी", "भक्ति • लय", 24, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Notification"),
+    Ringtone("ganesh-03", "विघ्नहर्ता गजानन वंदना", "गणेश जी", "ध्यान • वाद्य", 28, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Alarm"),
+    Ringtone("ganesh-04", "गणपति अथर्वशीर्ष अंश", "गणेश जी", "वैदिक • शक्ति", 26, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Ringtone"),
+    Ringtone("shiva-01", "महामृत्युंजय मंत्र", "शिव जी", "गंभीर • ध्यान", 27, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Alarm"),
+    Ringtone("shiva-02", "ॐ नमः शिवाय चैंट", "शिव जी", "शांत • मंत्र", 22, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Notification"),
+    Ringtone("shiva-03", "शिव तांडव स्तोत्र अंश", "शिव जी", "ऊर्जा • ओज", 25, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Ringtone"),
+    Ringtone("shiva-04", "डमरू एवं हिमालयी ध्यान धुन", "शिव जी", "वाद्य • शांति", 24, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Meditation")
+)

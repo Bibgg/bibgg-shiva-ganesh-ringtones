@@ -1,0 +1,2 @@
+[functions.cloudinary-webhook]
+verify_jwt = false
