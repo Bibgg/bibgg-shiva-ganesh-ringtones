@@ -1,15 +1,12 @@
 name: Build Native Android APK
-
 on:
   push:
     branches: [main, "feature/native-android-ringtones"]
   pull_request:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,8 +19,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Generate wrapper
+      - name: Generate Gradle wrapper
         run: gradle wrapper --gradle-version 8.11.1
+      - name: Make wrapper executable
+        run: chmod +x gradlew
       - name: Assemble debug APK
         run: ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
