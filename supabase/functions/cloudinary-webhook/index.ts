@@ -18,6 +18,8 @@ function json(body: unknown, status = 200) {
 }
 async function validSignature(body: string, timestamp: string, signature: string, secret: string): Promise<boolean> {
   if (!timestamp || !signature || !secret) return false;
+  const timestampSeconds = Number(timestamp);
+  if (!Number.isFinite(timestampSeconds) || Math.abs(Date.now() / 1000 - timestampSeconds) > 3600) return false;
   const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(body + timestamp + secret));
   const expected = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
   return expected.length === signature.length && expected.toLowerCase() === signature.toLowerCase();
@@ -27,9 +29,9 @@ serve(async (req) => {
   const raw = await req.text();
   try {
     const secret = Deno.env.get("CLOUDINARY_API_SECRET") ?? "";
-    if (secret && !await validSignature(raw, req.headers.get("X-Cld-Timestamp") ?? "", req.headers.get("X-Cld-Signature") ?? "", secret))
-      return json({ error: "Invalid Cloudinary signature" }, 401);
-    if (!secret) console.warn("CLOUDINARY_API_SECRET missing: webhook signature validation is disabled.");
+    if (!secret) return json({ error: "CLOUDINARY_API_SECRET must be configured before accepting uploads" }, 500);
+    if (!await validSignature(raw, req.headers.get("X-Cld-Timestamp") ?? "", req.headers.get("X-Cld-Signature") ?? "", secret))
+      return json({ error: "Invalid or expired Cloudinary signature" }, 401);
     const payload = JSON.parse(raw);
     const audioUrl = String(payload.secure_url ?? payload.url ?? "");
     const publicId = String(payload.public_id ?? "");
