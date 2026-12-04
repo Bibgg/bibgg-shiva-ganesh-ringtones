@@ -7,12 +7,17 @@ import okhttp3.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 
 class SupabaseRepository {
     private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
     val configured get() = baseUrl.startsWith("https://") && anonKey.isNotBlank()
+    private val heartbeatExecutor = Executors.newSingleThreadScheduledExecutor()
+    private var heartbeatTask: ScheduledFuture<*>? = null
+    private var realtimeSocket: WebSocket? = null
 
     suspend fun fetchRingtones(): List<Ringtone> = withContext(Dispatchers.IO) {
         if (!configured) return@withContext sampleRingtones
@@ -35,7 +40,7 @@ class SupabaseRepository {
     fun subscribe(onChange: () -> Unit): WebSocket? {
         if (!configured) return null
         val wsUrl = baseUrl.replaceFirst("https://", "wss://") + "/realtime/v1/websocket?apikey=${Uri.encode(anonKey)}&vsn=1.0.0"
-        return client.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
+        realtimeSocket = client.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val config = JSONObject().put("broadcast", JSONObject().put("ack", false).put("self", false))
                     .put("presence", JSONObject().put("key", ""))
