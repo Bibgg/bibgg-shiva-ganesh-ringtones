@@ -1,0 +1,74 @@
+[
+  {
+    "id": "ganesh-01",
+    "title": "वक्रतुण्ड महाकाय",
+    "category": "गणेश जी",
+    "mood": "शांत / आरंभ",
+    "duration_sec": 25,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Ringtone / Morning"
+  },
+  {
+    "id": "ganesh-02",
+    "title": "ॐ गं गणपतये नमः",
+    "category": "गणेश जी",
+    "mood": "भक्ति / लय",
+    "duration_sec": 24,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Ringtone / Alert"
+  },
+  {
+    "id": "ganesh-03",
+    "title": "विघ्नहर्ता गजानन वंदना",
+    "category": "गणेश जी",
+    "mood": "ध्यान / वाद्य",
+    "duration_sec": 28,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Alarm / Calm"
+  },
+  {
+    "id": "ganesh-04",
+    "title": "गणपति अथर्वशीर्ष अंश",
+    "category": "गणेश जी",
+    "mood": "वैदिक / शक्ति",
+    "duration_sec": 26,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Ringtone"
+  },
+  {
+    "id": "shiva-01",
+    "title": "महामृत्युंजय मंत्र",
+    "category": "शिव जी",
+    "mood": "गंभीर / ध्यान",
+    "duration_sec": 27,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Morning / Alarm"
+  },
+  {
+    "id": "shiva-02",
+    "title": "ॐ नमः शिवाय चैंट",
+    "category": "शिव जी",
+    "mood": "शांत / मंत्र",
+    "duration_sec": 22,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Notification / Ringtone"
+  },
+  {
+    "id": "shiva-03",
+    "title": "शिव तांडव स्तोत्र अंश",
+    "category": "शिव जी",
+    "mood": "ऊर्जा / ओज",
+    "duration_sec": 25,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Ringtone"
+  },
+  {
+    "id": "shiva-04",
+    "title": "डमरू एवं हिमालयी ध्यान धुन",
+    "category": "शिव जी",
+    "mood": "वाद्य / शांति",
+    "duration_sec": 24,
+    "audio_url": "https://res.cloudinary.com/demo/video/upload/sample.mp3",
+    "tone_type": "Calm / Meditation"
+  }
+]
