@@ -1,4 +1,5 @@
 name: Build Native Android APK
+# Native Compose project CI; wrapper is committed during push builds.
 on:
   push:
     branches: [main, "feature/native-android-ringtones"]
