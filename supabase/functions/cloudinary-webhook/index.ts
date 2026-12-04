@@ -18,8 +18,7 @@ function json(body: unknown, status = 200) {
 }
 async function validSignature(body: string, timestamp: string, signature: string, secret: string): Promise<boolean> {
   if (!timestamp || !signature || !secret) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
-  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body + timestamp));
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(body + timestamp + secret));
   const expected = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
   return expected.length === signature.length && expected.toLowerCase() === signature.toLowerCase();
 }
