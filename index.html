@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#120d16" />
   <title>Bibgg — गणेश एवं शिव रिंगटोन ऐप</title>
   <style>
     :root {
@@ -77,7 +78,7 @@
       font-size: 0.75rem;
       margin-right: 6px;
     }
-    .actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+    .actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
     button.btn {
       padding: 8px 12px;
       border-radius: 10px;
@@ -87,6 +88,7 @@
       font-weight: 600;
     }
     .play-btn { background: var(--accent); color: #111; }
+    .set-btn { background: var(--accent-2); color: #fff; }
     .dl-btn {
       background: rgba(255,255,255,0.12);
       color: var(--text);
@@ -111,8 +113,8 @@
 <body>
   <div class="container">
     <header>
-      <h1>Bibgg भक्ति रिंगटोन लाइब्रेरी</h1>
-      <p>गणेश जी और शिव जी के मंत्र, स्तोत्र और ध्यान धुनों का कैटलॉग (Supabase से लाइव)</p>
+      <h1>Bibgg भक्ति रिंगटोन ऐप</h1>
+      <p>गणेश जी और शिव जी के मंत्र, स्तोत्र और ध्यान धुनों का Android कैटलॉग (Supabase से लाइव)</p>
     </header>
 
     <div class="status-note" id="sourceStatus">Supabase कनेक्शन जाँचा जा रहा है...</div>
@@ -160,6 +162,25 @@
         .replace(/"/g, "&quot;");
     }
 
+    function setAndroidRingtone(title, url) {
+      // Android WebView / Capacitor / Kotlin Bridge hook:
+      // यदि Android नेटिव कोड ने window.AndroidRingtone.setRingtone(title, url) दिया है तो उसे कॉल करें
+      if (window.AndroidRingtone && typeof window.AndroidRingtone.setRingtone === "function") {
+        window.AndroidRingtone.setRingtone(title, url);
+        return;
+      }
+      // सामान्य ब्राउज़र या बिना नेटिव ब्रिज वाले WebView में ऑडियो डाउनलोड/सेव करें
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${title || "ringtone"}.mp3`;
+      a.target = "_blank";
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      alert("ऑडियो डाउनलोड/सेव शुरू हो गया है। Android ऐप (APK) में नेटिव ब्रिज जोड़ने पर यह सीधे फ़ोन रिंगटोन सेट करेगा।");
+    }
+
     function renderList() {
       const filtered = allRingtones.filter((item) => {
         const matchesCat = selectedCategory === "सभी" || item.category === selectedCategory;
@@ -193,7 +214,8 @@
                 </div>
               </div>
               <div class="actions">
-                <button class="btn play-btn" data-title="${safeTitle}" data-url="${safeUrl}">प्ले</button>
+                <button class="btn play-btn" data-action="play" data-title="${safeTitle}" data-url="${safeUrl}">प्ले</button>
+                <button class="btn set-btn" data-action="set" data-title="${safeTitle}" data-url="${safeUrl}">सेट</button>
                 <a class="dl-btn" href="${safeUrl}" download target="_blank" rel="noopener">सेव</a>
               </div>
             </div>
@@ -203,13 +225,19 @@
     }
 
     listEl.addEventListener("click", (e) => {
-      const btn = e.target.closest(".play-btn");
+      const btn = e.target.closest("button.btn");
       if (!btn) return;
+      const action = btn.dataset.action;
       const title = btn.dataset.title || "ट्रैक";
       const url = btn.dataset.url || "";
-      nowPlayingEl.textContent = "चल रहा है: " + title;
-      playerEl.src = url;
-      playerEl.play().catch(() => {});
+
+      if (action === "play") {
+        nowPlayingEl.textContent = "चल रहा है: " + title;
+        playerEl.src = url;
+        playerEl.play().catch(() => {});
+      } else if (action === "set") {
+        setAndroidRingtone(title, url);
+      }
     });
 
     searchEl.addEventListener("input", (e) => {
@@ -251,7 +279,6 @@
         }
       }
 
-      // लोकल सैंपल फ़ॉलback जब तक SUPABASE_URL और SUPABASE_ANON_KEY न डाले जाएं
       const res = await fetch("./data/ringtones.json");
       allRingtones = await res.json();
       statusEl.textContent =
