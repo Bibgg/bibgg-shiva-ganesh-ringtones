@@ -5,6 +5,13 @@ data class Ringtone(
     val durationSec: Int, val audioUrl: String, val toneType: String, val playsCount: Int = 0
 )
 
+val newLatestRingtones = listOf(
+    Ringtone("latest-01", "श्री गणेश वंदना (Invocation of Ganesha)", "गणेश जी", "वंदना • आरंभ", 67, "asset:///ringtones/invocation_of_ganesha.mp3", "Ringtone"),
+    Ringtone("latest-02", "गणपति भक्ति धुन — Gemini Music 2", "गणेश जी", "भक्ति • धुन", 68, "asset:///ringtones/gemini_music_2.mp3", "Ringtone"),
+    Ringtone("latest-03", "Latest भक्ति गाना — Gemini Music", "भक्ति", "भक्ति • Latest", 176, "asset:///ringtones/gemini_music.mp3", "Ringtone"),
+    Ringtone("latest-04", "भक्ति धुन — Gemini Music 1", "भक्ति", "ध्यान • धुन", 67, "asset:///ringtones/gemini_music_1.mp3", "Ringtone")
+)
+
 val sampleRingtones = listOf(
     Ringtone("ganesh-01", "वक्रतुण्ड महाकाय", "गणेश जी", "शांत • आरंभ", 25, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Ringtone"),
     Ringtone("ganesh-02", "ॐ गं गणपतये नमः", "गणेश जी", "भक्ति • लय", 24, "https://res.cloudinary.com/demo/video/upload/sample.mp3", "Notification"),

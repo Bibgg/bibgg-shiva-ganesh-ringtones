@@ -24,6 +24,18 @@ jobs:
           gradle-version: "8.11.1"
       - name: Generate Gradle wrapper in runner workspace
         run: gradle wrapper --gradle-version 8.11.1
+      - name: Download latest songs into app assets
+        run: |
+          mkdir -p app/src/main/assets/ringtones
+          curl -fsSL --retry 3 -o app/src/main/assets/ringtones/invocation_of_ganesha.mp3 https://files.catbox.moe/s0vun1.mp3
+          curl -fsSL --retry 3 -o app/src/main/assets/ringtones/gemini_music.mp3 https://files.catbox.moe/cqb8v8.mp3
+          curl -fsSL --retry 3 -o app/src/main/assets/ringtones/gemini_music_1.mp3 https://files.catbox.moe/331ia0.mp3
+          curl -fsSL --retry 3 -o app/src/main/assets/ringtones/gemini_music_2.mp3 https://files.catbox.moe/t919xl.mp3
+          ls -lh app/src/main/assets/ringtones/
+          test -s app/src/main/assets/ringtones/invocation_of_ganesha.mp3
+          test -s app/src/main/assets/ringtones/gemini_music.mp3
+          test -s app/src/main/assets/ringtones/gemini_music_1.mp3
+          test -s app/src/main/assets/ringtones/gemini_music_2.mp3
       - name: Build debug APK
         run: |
           chmod +x gradlew

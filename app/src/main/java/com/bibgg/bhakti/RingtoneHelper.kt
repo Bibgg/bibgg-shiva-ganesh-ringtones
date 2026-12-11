@@ -34,37 +34,43 @@ class RingtoneHelper(private val context: Context) {
     }
 
     suspend fun saveOrSet(track: Ringtone, action: ToneAction): Uri = withContext(Dispatchers.IO) {
-        require(track.audioUrl.startsWith("https://")) { "सुरक्षित HTTPS ऑडियो लिंक उपलब्ध नहीं है।" }
+        require(track.audioUrl.isNotBlank()) { "ऑडियो लिंक उपलब्ध नहीं है।" }
         if (action != ToneAction.SAVE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context))
             error("सिस्टम सेटिंग अनुमति दें और फिर दोबारा कोशिश करें।")
-        val request = Request.Builder().url(track.audioUrl).build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("डाउनलोड असफल: HTTP ${response.code}")
-            val bytes = response.body?.bytes() ?: error("ऑडियो खाली है।")
-            require(bytes.isNotEmpty()) { "ऑडियो खाली है।" }
-            val name = track.title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().take(70).ifBlank { "Bhakti_Ringtone" } + ".mp3"
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Audio.Media.RELATIVE_PATH, "${action.folder}/")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                put(MediaStore.Audio.Media.IS_RINGTONE, action == ToneAction.CALL)
-                put(MediaStore.Audio.Media.IS_NOTIFICATION, action == ToneAction.NOTIFICATION)
-                put(MediaStore.Audio.Media.IS_ALARM, action == ToneAction.ALARM)
-                put(MediaStore.Audio.Media.IS_MUSIC, action == ToneAction.SAVE)
+        val bytes: ByteArray = if (track.audioUrl.startsWith("asset://")) {
+            val assetPath = track.audioUrl.removePrefix("asset://").trimStart('/')
+            context.assets.open(assetPath).use { it.readBytes() }
+        } else {
+            require(track.audioUrl.startsWith("https://")) { "सुरक्षित HTTPS ऑडियो लिंक उपलब्ध नहीं है।" }
+            val request = Request.Builder().url(track.audioUrl).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("डाउनलोड असफल: HTTP ${response.code}")
+                response.body?.bytes() ?: error("ऑडियो खाली है।")
             }
-            val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: error("फोन में ऑडियो सेव नहीं हुआ।")
-            try {
-                resolver.openOutputStream(uri, "w")?.use { it.write(bytes) } ?: error("ऑडियो फाइल लिखी नहीं जा सकी।")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                }
-            } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
-            if (action != ToneAction.SAVE) RingtoneManager.setActualDefaultRingtoneUri(context, action.type, uri)
-            uri
         }
+        require(bytes.isNotEmpty()) { "ऑडियो खाली है।" }
+        val name = track.title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().take(70).ifBlank { "Bhakti_Ringtone" } + ".mp3"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "${action.folder}/")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            put(MediaStore.Audio.Media.IS_RINGTONE, action == ToneAction.CALL)
+            put(MediaStore.Audio.Media.IS_NOTIFICATION, action == ToneAction.NOTIFICATION)
+            put(MediaStore.Audio.Media.IS_ALARM, action == ToneAction.ALARM)
+            put(MediaStore.Audio.Media.IS_MUSIC, action == ToneAction.SAVE)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: error("फोन में ऑडियो सेव नहीं हुआ।")
+        try {
+            resolver.openOutputStream(uri, "w")?.use { it.write(bytes) } ?: error("ऑडियो फाइल लिखी नहीं जा सकी।")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            }
+        } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
+        if (action != ToneAction.SAVE) RingtoneManager.setActualDefaultRingtoneUri(context, action.type, uri)
+        uri
     }
 }
