@@ -332,7 +332,10 @@ class MainActivity : ComponentActivity() {
                             sortMode) { sortMode = it }
                     }
                     if (loading) {
-                        gridItems(4, span = { GridItemSpan(maxLineSpan) }) { SkeletonCard() }
+                        item(span = { GridItemSpan(maxLineSpan) }) { SkeletonCard() }
+                        item(span = { GridItemSpan(maxLineSpan) }) { SkeletonCard() }
+                        item(span = { GridItemSpan(maxLineSpan) }) { SkeletonCard() }
+                        item(span = { GridItemSpan(maxLineSpan) }) { SkeletonCard() }
                     } else if (displayList.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             EmptyState(tab) { query = ""; tab = "सभी"; sortMode = SortMode.Latest }
