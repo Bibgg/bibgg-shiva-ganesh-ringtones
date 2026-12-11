@@ -1,5 +1,7 @@
 package com.bibgg.bhakti
 
+import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -23,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,10 +34,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.WebSocket
+import java.io.File
 
 private val Night = Color(0xFF090914)
 private val Card = Color(0xFF19182B)
@@ -46,6 +52,16 @@ private fun formatDuration(sec: Int): String {
     val s = sec.coerceAtLeast(0)
     return if (s < 60) "0:${(s % 60).toString().padStart(2, '0')}"
     else "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+private fun assetFile(context: Context, assetPath: String): File {
+    val outFile = File(context.cacheDir, File(assetPath).name)
+    if (!outFile.exists() || outFile.length() == 0L) {
+        context.assets.open(assetPath).use { input ->
+            outFile.outputStream().use { output -> input.copyTo(output) }
+        }
+    }
+    return outFile
 }
 
 class MainActivity : ComponentActivity() {
@@ -69,7 +85,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun HomeScreen() {
-        var tracks by remember { mutableStateOf(sampleRingtones) }
+        val context = LocalContext.current
+        var tracks by remember { mutableStateOf(newLatestRingtones + sampleRingtones) }
         var favorites by remember { mutableStateOf(emptySet<String>()) }
         var query by remember { mutableStateOf("") }
         var tab by remember { mutableStateOf("सभी") }
@@ -82,30 +99,53 @@ class MainActivity : ComponentActivity() {
         var progress by remember { mutableFloatStateOf(0f) }
         var total by remember { mutableFloatStateOf(1f) }
 
+        fun mergeLatest(remote: List<Ringtone>): List<Ringtone> {
+            val latestIds = newLatestRingtones.map { it.id }.toSet()
+            return newLatestRingtones + remote.filter { it.id !in latestIds }
+        }
+
         fun playItem(item: Ringtone) {
             current = item
-            player.setMediaItem(MediaItem.fromUri(item.audioUrl))
-            player.prepare()
-            player.play()
-            lifecycleScope.launch { repo.incrementPlayCount(item.id) }
+            if (item.audioUrl.startsWith("asset://")) {
+                val assetPath = item.audioUrl.removePrefix("asset://").trimStart('/')
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val file = assetFile(context, assetPath)
+                        withContext(Dispatchers.Main) {
+                            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                            player.prepare()
+                            player.play()
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(context, "गाना चल नहीं पाया: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            } else {
+                player.setMediaItem(MediaItem.fromUri(item.audioUrl))
+                player.prepare()
+                player.play()
+                lifecycleScope.launch { repo.incrementPlayCount(item.id) }
+            }
         }
 
         LaunchedEffect(Unit) { favoritesStore.favorites.collectLatest { favorites = it } }
         LaunchedEffect(Unit) {
             try {
-                tracks = repo.fetchRingtones()
+                tracks = mergeLatest(repo.fetchRingtones())
                 status = if (repo.configured) "LIVE • Supabase" else "DEMO • keys जोड़ें"
-            } catch (_: Exception) { tracks = sampleRingtones; status = "ऑफ़लाइन • नमूना सूची" }
+            } catch (_: Exception) { tracks = newLatestRingtones + sampleRingtones; status = "ऑफ़लाइन • नमूना सूची" }
             loading = false
             realtime = repo.subscribe {
-                lifecycleScope.launch { try { tracks = repo.fetchRingtones() } catch (_: Exception) { } }
+                lifecycleScope.launch { try { tracks = mergeLatest(repo.fetchRingtones()) } catch (_: Exception) { } }
             }
         }
         LaunchedEffect(Unit) {
             while (true) {
                 delay(60_000)
                 if (repo.configured) {
-                    try { tracks = repo.fetchRingtones() } catch (_: Exception) { }
+                    try { tracks = mergeLatest(repo.fetchRingtones()) } catch (_: Exception) { }
                 }
             }
         }
@@ -141,7 +181,6 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF191630), Night)))
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 17.dp)) {
 
-            // ---------- Header ----------
             Box(
                 Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp)
                     .clip(RoundedCornerShape(24.dp))
@@ -232,7 +271,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // ---------- Search ----------
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("मंत्र या मूड खोजें…", color = Soft) },
@@ -249,7 +287,6 @@ class MainActivity : ComponentActivity() {
             )
             Spacer(Modifier.height(12.dp))
 
-            // ---------- Tabs ----------
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(tabItems, key = { it.first }) { (value, label) ->
                     FilterChip(selected = tab == value, onClick = { tab = value },
@@ -297,7 +334,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // ---------- Mini Player ----------
             current?.let { item ->
                 val idx = visible.indexOfFirst { it.id == item.id }
                 val canPrev = idx > 0
