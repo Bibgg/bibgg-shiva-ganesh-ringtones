@@ -13,6 +13,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,12 +23,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,12 +47,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.WebSocket
 import java.io.File
+import java.util.Calendar
 
 private val Night = Color(0xFF090914)
 private val Card = Color(0xFF19182B)
 private val Gold = Color(0xFFF59E0B)
 private val Violet = Color(0xFF8B5CF6)
 private val Soft = Color(0xFFAAA9BE)
+private val PlaybackSpeeds = listOf(1f, 1.25f, 1.5f, 0.75f)
 
 private fun formatDuration(sec: Int): String {
     val s = sec.coerceAtLeast(0)
@@ -94,22 +102,28 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun HomeScreen() {
         val context = LocalContext.current
+        val prefs = remember { context.getSharedPreferences("bibgg_recent", Context.MODE_PRIVATE) }
         var tracks by remember { mutableStateOf(newLatestRingtones + sampleRingtones) }
         var favorites by remember { mutableStateOf(emptySet<String>()) }
-        var query by remember { mutableStateOf("") }
-        var tab by remember { mutableStateOf("सभी") }
+        var query by rememberSaveable { mutableStateOf("") }
+        var tab by rememberSaveable { mutableStateOf("सभी") }
         var current by remember { mutableStateOf<Ringtone?>(null) }
         var isPlaying by remember { mutableStateOf(false) }
         var selected by remember { mutableStateOf<Ringtone?>(null) }
         var showActions by remember { mutableStateOf(false) }
+        var busyLabel by remember { mutableStateOf<String?>(null) }
         var status by remember { mutableStateOf("कैटलॉग लोड हो रहा है…") }
         var loading by remember { mutableStateOf(true) }
         var progress by remember { mutableFloatStateOf(0f) }
         var total by remember { mutableFloatStateOf(1f) }
         var sortMode by remember { mutableStateOf(SortMode.Latest) }
-        var shuffleOn by remember { mutableStateOf(false) }
-        var repeatMode by remember { mutableStateOf(Player.REPEAT_MODE_OFF) }
-        var recentIds by remember { mutableStateOf<List<String>>(emptyList()) }
+        var shuffleOn by rememberSaveable { mutableStateOf(false) }
+        var repeatMode by rememberSaveable { mutableStateOf(Player.REPEAT_MODE_OFF) }
+        var speedIndex by rememberSaveable { mutableStateOf(0) }
+        var gridMode by rememberSaveable { mutableStateOf(false) }
+        var recentIds by remember {
+            mutableStateOf(prefs.getString("recent_ids", "")?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
+        }
 
         fun mergeLatest(remote: List<Ringtone>): List<Ringtone> {
             val latestIds = newLatestRingtones.map { it.id }.toSet()
@@ -119,6 +133,7 @@ class MainActivity : ComponentActivity() {
         fun playItem(item: Ringtone) {
             current = item
             recentIds = (listOf(item.id) + recentIds).distinct().take(6)
+            prefs.edit().putString("recent_ids", recentIds.joinToString(",")).apply()
             if (item.audioUrl.startsWith("asset://")) {
                 val assetPath = item.audioUrl.removePrefix("asset://").trimStart('/')
                 lifecycleScope.launch(Dispatchers.IO) {
@@ -140,6 +155,17 @@ class MainActivity : ComponentActivity() {
                 player.prepare()
                 player.play()
                 lifecycleScope.launch { repo.incrementPlayCount(item.id) }
+            }
+        }
+
+        fun saveDirect(item: Ringtone) {
+            lifecycleScope.launch {
+                try {
+                    ringtoneHelper.saveOrSet(item, ToneAction.SAVE)
+                    Toast.makeText(context, "⬇️ सेव हुआ: ${item.title}", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, e.message ?: "सेव नहीं हुआ", Toast.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -170,19 +196,12 @@ class MainActivity : ComponentActivity() {
                 if (player.playbackState == Player.STATE_ENDED) isPlaying = false
             }
         }
-        DisposableEffect(Unit) {
-            val listener = object : Player.Listener {
-                override fun onIsPlayingChanged(value: Boolean) { isPlaying = value }
-            }
-            player.addListener(listener)
-            onDispose { player.removeListener(listener) }
-        }
 
         val tabItems = listOf(
-            "सभी" to "🌸 सभी",
-            "गणेश जी" to "🕉️ गणेश जी",
-            "शिव जी" to "🔱 शिव जी",
-            "पसंदीदा" to "❤️ पसंदीदा"
+            "सभी" to "🌸 सभी (${tracks.size})",
+            "गणेश जी" to "🕉️ गणेश (${tracks.count { it.category == "गणेश जी" }})",
+            "शिव जी" to "🔱 शिव (${tracks.count { it.category == "शिव जी" }})",
+            "पसंदीदा" to "❤️ पसंदीदा (${favorites.size})"
         )
         val visible = tracks.filter { item ->
             (tab == "सभी" || (tab == "पसंदीदा" && item.id in favorites) ||
@@ -199,6 +218,38 @@ class MainActivity : ComponentActivity() {
         }
         val recentTracks = recentIds.mapNotNull { id -> tracks.find { it.id == id } }
         val suggestions = listOf("गणपति", "महामृत्युंजय", "ॐ नमः शिवाय", "तांडव", "ध्यान", "वक्रतुण्ड")
+        val greeting = remember {
+            when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+                in 0..11 -> "सुप्रभात ☀️"
+                in 12..16 -> "नमस्ते 🙏"
+                in 17..20 -> "शुभ संध्या 🌇"
+                else -> "शुभ रात्रि 🌙"
+            }
+        }
+
+        val latestDisplayList = rememberUpdatedState(displayList)
+        val latestCurrent = rememberUpdatedState(current)
+        val latestShuffle = rememberUpdatedState(shuffleOn)
+        val latestRepeatMode = rememberUpdatedState(repeatMode)
+        DisposableEffect(Unit) {
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(value: Boolean) { isPlaying = value }
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED && latestRepeatMode.value != Player.REPEAT_MODE_ONE) {
+                        val list = latestDisplayList.value
+                        val cur = latestCurrent.value
+                        if (latestShuffle.value) {
+                            list.filter { it.id != cur?.id }.randomOrNull()?.let { playItem(it) }
+                        } else {
+                            val idx = list.indexOfFirst { it.id == cur?.id }
+                            if (idx in 0 until list.lastIndex) playItem(list[idx + 1])
+                        }
+                    }
+                }
+            }
+            player.addListener(listener)
+            onDispose { player.removeListener(listener) }
+        }
 
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF191630), Night)))
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 17.dp)) {
@@ -222,7 +273,7 @@ class MainActivity : ComponentActivity() {
                             Text("Bibgg भक्ति रिंगटोन", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             Text("मंत्र • स्तोत्र • पवित्र धुनें", color = Soft, fontSize = 12.sp)
                             Spacer(Modifier.height(2.dp))
-                            Text("🙏 जय श्री गणेश • हर हर महादेव 🔱", color = Color(0xFFFCD34D), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("$greeting • जय श्री गणेश • हर हर महादेव 🔱", color = Color(0xFFFCD34D), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                         }
                         Box(
                             Modifier.background(Color(0xFF241A05), RoundedCornerShape(999.dp))
@@ -336,6 +387,9 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("भक्ति संग्रह", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { gridMode = !gridMode }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(if (gridMode) "☰ सूची" else "▦ ग्रिड", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
                 Text("${displayList.size} धुनें मिलीं", fontSize = 11.sp, color = Soft)
             }
 
@@ -410,6 +464,22 @@ class MainActivity : ComponentActivity() {
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Night)
                     ) { Text("सभी धुनें देखें", fontWeight = FontWeight.Bold) }
                 }
+            } else if (gridMode) LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(bottom = 10.dp)
+            ) {
+                gridItems(displayList, key = { it.id }) { item ->
+                    GridTrackCard(item, item.id in favorites, current?.id == item.id && isPlaying,
+                        onFavorite = { lifecycleScope.launch { favoritesStore.toggle(item.id) } },
+                        onPlay = {
+                            if (current?.id == item.id && player.isPlaying) player.pause() else playItem(item)
+                        },
+                        onMenu = { selected = item; showActions = true },
+                        onSave = { saveDirect(item) })
+                }
             } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp),
                 contentPadding = PaddingValues(bottom = 10.dp)) {
                 items(displayList, key = { it.id }) { item ->
@@ -418,7 +488,8 @@ class MainActivity : ComponentActivity() {
                         onPlay = {
                             if (current?.id == item.id && player.isPlaying) player.pause() else playItem(item)
                         },
-                        onMenu = { selected = item; showActions = true })
+                        onMenu = { selected = item; showActions = true },
+                        onSave = { saveDirect(item) })
                 }
             }
 
@@ -426,6 +497,8 @@ class MainActivity : ComponentActivity() {
                 val idx = displayList.indexOfFirst { it.id == item.id }
                 val canPrev = idx > 0
                 val canNext = idx >= 0 && idx < displayList.lastIndex
+                val speed = PlaybackSpeeds[speedIndex]
+                val speedLabel = if (speed == 1f) "1.0×" else "${speed}×"
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Brush.horizontalGradient(listOf(Color(0xFF2A1D45), Color(0xFF191630))), RoundedCornerShape(20.dp))
@@ -489,22 +562,31 @@ class MainActivity : ComponentActivity() {
                             enabled = canNext
                         ) { Icon(Icons.Default.SkipNext, "अगला गाना", tint = if (canNext) Color.White else Soft, modifier = Modifier.size(28.dp)) }
                         IconButton(onClick = {
-                            repeatMode = when (repeatMode) {
-                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                else -> Player.REPEAT_MODE_OFF
-                            }
+                            repeatMode = if (repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
                             player.repeatMode = repeatMode
                         }) { Text(if (repeatMode == Player.REPEAT_MODE_ONE) "🔂" else "🔁", fontSize = 20.sp, color = if (repeatMode == Player.REPEAT_MODE_OFF) Soft else Gold) }
                     }
                     Slider(value = (progress / total).coerceIn(0f, 1f),
                         onValueChange = { progress = it * total; player.seekTo(progress.toLong()) },
                         colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Violet, inactiveTrackColor = Color(0xFF393750)))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(formatDuration((progress / 1000f).toInt()), color = Soft, fontSize = 10.sp)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                val nextIndex = (speedIndex + 1) % PlaybackSpeeds.size
+                                speedIndex = nextIndex
+                                player.setPlaybackSpeed(PlaybackSpeeds[nextIndex])
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) { Text("⏩ $speedLabel", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.weight(1f))
                         Text(formatDuration((total / 1000f).toInt()), color = Soft, fontSize = 10.sp)
                     }
                 }
+            }
+            if (current == null) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Text("ॐ नमः शिवाय • गणपति बप्पा मोरया 🙏", color = Soft, fontSize = 11.sp)
             }
         }
 
@@ -516,23 +598,34 @@ class MainActivity : ComponentActivity() {
                         val track = selected!!
                         if (action != ToneAction.SAVE && !ringtoneHelper.requestWriteSettings()) {
                             Toast.makeText(this@MainActivity, "सिस्टम सेटिंग अनुमति दें, फिर दोबारा चुनें।", Toast.LENGTH_LONG).show()
-                        } else lifecycleScope.launch {
-                            try {
-                                ringtoneHelper.saveOrSet(track, action)
-                                Toast.makeText(this@MainActivity, "${action.label} सफलतापूर्वक सेट हुआ।", Toast.LENGTH_LONG).show()
-                            } catch (e: Exception) {
-                                Toast.makeText(this@MainActivity, e.message ?: "ऑडियो सेव नहीं हुआ", Toast.LENGTH_LONG).show()
+                        } else {
+                            busyLabel = action.label
+                            lifecycleScope.launch {
+                                try {
+                                    ringtoneHelper.saveOrSet(track, action)
+                                    Toast.makeText(this@MainActivity, "${action.label} सफलतापूर्वक सेट हुआ।", Toast.LENGTH_LONG).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(this@MainActivity, e.message ?: "ऑडियो सेव नहीं हुआ", Toast.LENGTH_LONG).show()
+                                } finally {
+                                    busyLabel = null
+                                    showActions = false
+                                }
                             }
-                            showActions = false
                         }
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        val emoji = when (action) {
-                            ToneAction.CALL -> "📞"
-                            ToneAction.NOTIFICATION -> "🔔"
-                            ToneAction.ALARM -> "⏰"
-                            ToneAction.SAVE -> "⬇️"
+                    }, modifier = Modifier.fillMaxWidth(), enabled = busyLabel == null) {
+                        if (busyLabel == action.label) {
+                            CircularProgressIndicator(Modifier.size(16.dp), color = Gold, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("हो रहा है…", color = Gold, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            val emoji = when (action) {
+                                ToneAction.CALL -> "📞"
+                                ToneAction.NOTIFICATION -> "🔔"
+                                ToneAction.ALARM -> "⏰"
+                                ToneAction.SAVE -> "⬇️"
+                            }
+                            Text("$emoji  ${action.label}", color = Gold, fontWeight = FontWeight.SemiBold)
                         }
-                        Text("$emoji  ${action.label}", color = Gold, fontWeight = FontWeight.SemiBold)
                     }
                 }
             } },
@@ -569,8 +662,9 @@ private fun BadgePill(text: String, bg: Color, fg: Color) {
 @Composable
 private fun TrackCard(
     track: Ringtone, favorite: Boolean, playing: Boolean,
-    onFavorite: () -> Unit, onPlay: () -> Unit, onMenu: () -> Unit
+    onFavorite: () -> Unit, onPlay: () -> Unit, onMenu: () -> Unit, onSave: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val isShiva = track.category == "शिव जी"
     val isGanesh = track.category == "गणेश जी"
     val isLatest = track.id.startsWith("latest-")
@@ -598,7 +692,7 @@ private fun TrackCard(
             .border(if (playing) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(20.dp))
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable { onPlay() }.padding(12.dp),
+            Modifier.fillMaxWidth().clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPlay() }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -636,13 +730,13 @@ private fun TrackCard(
                     }
                 }
             }
-            IconButton(onClick = onFavorite) {
+            IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onFavorite() }) {
                 Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     if (favorite) "पसंदीदा हटाएं" else "पसंदीदा जोड़ें",
                     tint = if (favorite) Color(0xFFFB7185) else Soft, modifier = Modifier.size(22.dp))
             }
             IconButton(
-                onClick = onPlay,
+                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPlay() },
                 modifier = Modifier.size(52.dp).background(
                     if (isShiva) Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF6366F1)))
                     else Brush.linearGradient(listOf(Color(0xFFFBBF24), Color(0xFFF97316))),
@@ -653,7 +747,7 @@ private fun TrackCard(
                     if (playing) "रोकें" else "सुनें",
                     tint = if (isShiva) Color.White else Night, modifier = Modifier.size(28.dp))
             }
-            IconButton(onClick = onMenu) { Icon(Icons.Default.MoreVert, "और विकल्प", tint = Soft) }
+            IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onMenu() }) { Icon(Icons.Default.MoreVert, "और विकल्प", tint = Soft) }
         }
         Row(
             Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
@@ -662,7 +756,7 @@ private fun TrackCard(
             Box(
                 Modifier.clip(RoundedCornerShape(999.dp))
                     .background(if (isShiva) Violet else Gold, RoundedCornerShape(999.dp))
-                    .clickable { onMenu() }
+                    .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onMenu() }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text("🔔 रिंगटोन सेट करें", color = if (isShiva) Color.White else Night, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -671,10 +765,107 @@ private fun TrackCard(
                 Modifier.clip(RoundedCornerShape(999.dp))
                     .background(Card, RoundedCornerShape(999.dp))
                     .border(1.dp, Color(0xFF393750), RoundedCornerShape(999.dp))
-                    .clickable { onMenu() }
+                    .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSave() }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text("⬇️ सेव करें", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridTrackCard(
+    track: Ringtone, favorite: Boolean, playing: Boolean,
+    onFavorite: () -> Unit, onPlay: () -> Unit, onMenu: () -> Unit, onSave: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val isShiva = track.category == "शिव जी"
+    val isGanesh = track.category == "गणेश जी"
+    val isLatest = track.id.startsWith("latest-")
+    val borderColor = when {
+        playing && isShiva -> Violet
+        playing -> Gold
+        else -> Color(0xFF2E2A4A)
+    }
+    val avatarEmoji = when (track.category) {
+        "शिव जी" -> "🔱"
+        "गणेश जी" -> "🕉️"
+        else -> "🙏"
+    }
+    val avatarBrush = when {
+        isShiva -> Brush.linearGradient(listOf(Violet, Color(0xFF6366F1)))
+        isGanesh -> Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEA580C)))
+        else -> Brush.linearGradient(listOf(Color(0xFFEC4899), Violet))
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF241E42), Card)), RoundedCornerShape(18.dp))
+            .border(if (playing) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(18.dp))
+            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPlay() }
+            .padding(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).background(avatarBrush, RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) { Text(avatarEmoji, fontSize = 21.sp) }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onFavorite() }, modifier = Modifier.size(36.dp)) {
+                Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    if (favorite) "पसंदीदा हटाएं" else "पसंदीदा जोड़ें",
+                    tint = if (favorite) Color(0xFFFB7185) else Soft, modifier = Modifier.size(19.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(track.title, color = Color.White, fontWeight = FontWeight.Bold,
+            fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(5.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            BadgePill(
+                track.category,
+                if (isShiva) Color(0xFF2E1065) else if (isGanesh) Color(0xFF451A03) else Color(0xFF500724),
+                if (isShiva) Color(0xFFDDD6FE) else Color(0xFFFCD34D)
+            )
+            if (isLatest) BadgePill("NEW", Color(0xFFDC2626), Color.White)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "${track.mood} • ⏱ ${formatDuration(track.durationSec)}",
+            color = Soft, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        if (playing) {
+            Spacer(Modifier.height(5.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                listOf(6, 13, 9, 12).forEach { h ->
+                    Box(
+                        Modifier.width(3.dp).height(h.dp)
+                            .background(if (isShiva) Violet else Gold, RoundedCornerShape(3.dp))
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPlay() },
+                modifier = Modifier.size(44.dp).background(
+                    if (isShiva) Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF6366F1)))
+                    else Brush.linearGradient(listOf(Color(0xFFFBBF24), Color(0xFFF97316))),
+                    CircleShape
+                )
+            ) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    if (playing) "रोकें" else "सुनें",
+                    tint = if (isShiva) Color.White else Night, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSave() }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.Download, "सेव करें", tint = Soft, modifier = Modifier.size(19.dp))
+            }
+            IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onMenu() }, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.MoreVert, "और विकल्प", tint = Soft, modifier = Modifier.size(19.dp))
             }
         }
     }
