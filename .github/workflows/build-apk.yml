@@ -22,8 +22,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Generate Gradle wrapper in runner workspace
-        run: gradle wrapper --gradle-version 8.11.1
       - name: Download latest songs into app assets
         run: |
           mkdir -p app/src/main/assets/ringtones
@@ -39,7 +37,16 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          attempt=1
+          until ./gradlew --no-daemon --stacktrace assembleDebug; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "Build 3 baar fail hua, ruk raha hoon."
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            echo "Build fail hua (Maven 429 ho sakta hai), 30 sec baad retry $attempt chal raha hai..."
+            sleep 30
+          done
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
