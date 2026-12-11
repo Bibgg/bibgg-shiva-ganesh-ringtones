@@ -39,6 +39,6 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.media3:media3-exoplayer:1.6.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
