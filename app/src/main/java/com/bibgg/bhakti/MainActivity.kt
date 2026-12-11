@@ -64,6 +64,14 @@ private fun assetFile(context: Context, assetPath: String): File {
     return outFile
 }
 
+private enum class SortMode(val label: String) {
+    Latest("Latest पहले"),
+    NameAZ("नाम A–Z"),
+    Popular("सबसे लोकप्रिय"),
+    Longest("सबसे लंबा"),
+    Shortest("सबसे छोटा")
+}
+
 class MainActivity : ComponentActivity() {
     private val repo by lazy { SupabaseRepository() }
     private lateinit var favoritesStore: FavoritesStore
@@ -98,6 +106,10 @@ class MainActivity : ComponentActivity() {
         var loading by remember { mutableStateOf(true) }
         var progress by remember { mutableFloatStateOf(0f) }
         var total by remember { mutableFloatStateOf(1f) }
+        var sortMode by remember { mutableStateOf(SortMode.Latest) }
+        var shuffleOn by remember { mutableStateOf(false) }
+        var repeatMode by remember { mutableStateOf(Player.REPEAT_MODE_OFF) }
+        var recentIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
         fun mergeLatest(remote: List<Ringtone>): List<Ringtone> {
             val latestIds = newLatestRingtones.map { it.id }.toSet()
@@ -106,6 +118,7 @@ class MainActivity : ComponentActivity() {
 
         fun playItem(item: Ringtone) {
             current = item
+            recentIds = (listOf(item.id) + recentIds).distinct().take(6)
             if (item.audioUrl.startsWith("asset://")) {
                 val assetPath = item.audioUrl.removePrefix("asset://").trimStart('/')
                 lifecycleScope.launch(Dispatchers.IO) {
@@ -177,6 +190,15 @@ class MainActivity : ComponentActivity() {
                 (query.isBlank() || item.title.contains(query, true) ||
                     item.mood.contains(query, true) || item.toneType.contains(query, true))
         }
+        val displayList = when (sortMode) {
+            SortMode.Latest -> visible
+            SortMode.NameAZ -> visible.sortedBy { it.title.lowercase() }
+            SortMode.Popular -> visible.sortedByDescending { it.playsCount }
+            SortMode.Longest -> visible.sortedByDescending { it.durationSec }
+            SortMode.Shortest -> visible.sortedBy { it.durationSec }
+        }
+        val recentTracks = recentIds.mapNotNull { id -> tracks.find { it.id == id } }
+        val suggestions = listOf("गणपति", "महामृत्युंजय", "ॐ नमः शिवाय", "तांडव", "ध्यान", "वक्रतुण्ड")
 
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF191630), Night)))
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 17.dp)) {
@@ -188,6 +210,7 @@ class MainActivity : ComponentActivity() {
                     .border(1.dp, Color(0xFF4A3A6B), RoundedCornerShape(24.dp))
                     .padding(16.dp)
             ) {
+                Text("ॐ", modifier = Modifier.align(Alignment.CenterEnd), color = Color(0x1AFFFFFF), fontSize = 96.sp, fontWeight = FontWeight.Bold)
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -198,6 +221,8 @@ class MainActivity : ComponentActivity() {
                         Column(Modifier.weight(1f)) {
                             Text("Bibgg भक्ति रिंगटोन", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                             Text("मंत्र • स्तोत्र • पवित्र धुनें", color = Soft, fontSize = 12.sp)
+                            Spacer(Modifier.height(2.dp))
+                            Text("🙏 जय श्री गणेश • हर हर महादेव 🔱", color = Color(0xFFFCD34D), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Box(
                             Modifier.background(Color(0xFF241A05), RoundedCornerShape(999.dp))
@@ -232,7 +257,7 @@ class MainActivity : ComponentActivity() {
                                 Text("🕉️", fontSize = 22.sp)
                                 Spacer(Modifier.height(4.dp))
                                 Text("गणेश जी", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text("विघ्नहर्ता • वंदना", color = Soft, fontSize = 10.sp)
+                                Text("विघ्नहर्ता • ${tracks.count { it.category == "गणेश जी" }} धुनें", color = Soft, fontSize = 10.sp)
                             }
                         }
                         Box(
@@ -254,7 +279,7 @@ class MainActivity : ComponentActivity() {
                                 Text("🔱", fontSize = 22.sp)
                                 Spacer(Modifier.height(4.dp))
                                 Text("शिव जी", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text("महामृत्युंजय • तांडव", color = Soft, fontSize = 10.sp)
+                                Text("महामृत्युंजय • ${tracks.count { it.category == "शिव जी" }} धुनें", color = Soft, fontSize = 10.sp)
                             }
                         }
                     }
@@ -274,7 +299,7 @@ class MainActivity : ComponentActivity() {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("मंत्र या मूड खोजें…", color = Soft) },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = Gold) },
+                leadingIcon = { Icon(Icons.Default.Search, "खोजें", tint = Gold) },
                 trailingIcon = {
                     if (query.isNotBlank()) IconButton(onClick = { query = "" }) {
                         Icon(Icons.Default.Close, "साफ करें", tint = Soft)
@@ -285,6 +310,18 @@ class MainActivity : ComponentActivity() {
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold, unfocusedBorderColor = Color(0xFF393750),
                     focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Gold)
             )
+            if (query.isBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text("लोकप्रिय खोज:", color = Soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(suggestions) { term ->
+                        FilterChip(selected = false, onClick = { query = term },
+                            label = { Text(term, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(containerColor = Card, labelColor = Color.White))
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
 
             LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -299,7 +336,58 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("भक्ति संग्रह", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.weight(1f))
-                Text("${visible.size} धुनें मिलीं", fontSize = 11.sp, color = Soft)
+                Text("${displayList.size} धुनें मिलीं", fontSize = 11.sp, color = Soft)
+            }
+
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { displayList.firstOrNull()?.let { playItem(it) } },
+                    enabled = displayList.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Night),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("▶ सभी सुनें", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                OutlinedButton(
+                    onClick = {
+                        shuffleOn = true
+                        player.shuffleModeEnabled = true
+                        displayList.randomOrNull()?.let { playItem(it) }
+                    },
+                    enabled = displayList.isNotEmpty(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("🔀 शफ़ल सुनें", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            }
+
+            LazyRow(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(SortMode.entries.toList(), key = { it.name }) { mode ->
+                    FilterChip(selected = sortMode == mode, onClick = { sortMode = mode },
+                        label = { Text(mode.label, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Violet, selectedLabelColor = Color.White,
+                            containerColor = Card, labelColor = Color.White))
+                }
+            }
+
+            if (recentTracks.isNotEmpty() && query.isBlank() && tab == "सभी") {
+                Text("हाल में सुने", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recentTracks, key = { it.id }) { t ->
+                        Box(
+                            Modifier.width(160.dp).clip(RoundedCornerShape(16.dp))
+                                .background(Brush.horizontalGradient(listOf(Color(0xFF2A1D45), Color(0xFF191630))), RoundedCornerShape(16.dp))
+                                .border(1.dp, Color(0xFF393750), RoundedCornerShape(16.dp))
+                                .clickable { playItem(t) }
+                                .padding(10.dp)
+                        ) {
+                            Column {
+                                Text(if (t.category == "शिव जी") "🔱" else "🕉️", fontSize = 20.sp)
+                                Spacer(Modifier.height(4.dp))
+                                Text(t.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(t.category, color = Soft, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
 
             if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -308,7 +396,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(10.dp))
                     Text("धुनें लोड हो रही हैं…", color = Soft, fontSize = 12.sp)
                 }
-            } else if (visible.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            } else if (displayList.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (tab == "पसंदीदा") "💔" else "🔍", fontSize = 36.sp)
                     Spacer(Modifier.height(10.dp))
@@ -318,13 +406,13 @@ class MainActivity : ComponentActivity() {
                     )
                     Spacer(Modifier.height(14.dp))
                     Button(
-                        onClick = { query = ""; tab = "सभी" },
+                        onClick = { query = ""; tab = "सभी"; sortMode = SortMode.Latest },
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Night)
                     ) { Text("सभी धुनें देखें", fontWeight = FontWeight.Bold) }
                 }
             } else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp),
                 contentPadding = PaddingValues(bottom = 10.dp)) {
-                items(visible, key = { it.id }) { item ->
+                items(displayList, key = { it.id }) { item ->
                     TrackCard(item, item.id in favorites, current?.id == item.id && isPlaying,
                         onFavorite = { lifecycleScope.launch { favoritesStore.toggle(item.id) } },
                         onPlay = {
@@ -335,9 +423,9 @@ class MainActivity : ComponentActivity() {
             }
 
             current?.let { item ->
-                val idx = visible.indexOfFirst { it.id == item.id }
+                val idx = displayList.indexOfFirst { it.id == item.id }
                 val canPrev = idx > 0
-                val canNext = idx >= 0 && idx < visible.lastIndex
+                val canNext = idx >= 0 && idx < displayList.lastIndex
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Brush.horizontalGradient(listOf(Color(0xFF2A1D45), Color(0xFF191630))), RoundedCornerShape(20.dp))
@@ -379,25 +467,35 @@ class MainActivity : ComponentActivity() {
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        IconButton(onClick = {
+                            shuffleOn = !shuffleOn
+                            player.shuffleModeEnabled = shuffleOn
+                        }) { Text("🔀", fontSize = 20.sp, color = if (shuffleOn) Gold else Soft) }
                         IconButton(
-                            onClick = { if (canPrev) playItem(visible[idx - 1]) },
+                            onClick = { if (canPrev) playItem(displayList[idx - 1]) },
                             enabled = canPrev
-                        ) { Icon(Icons.Default.SkipPrevious, "पिछला", tint = if (canPrev) Color.White else Soft, modifier = Modifier.size(28.dp)) }
-                        Spacer(Modifier.width(18.dp))
+                        ) { Icon(Icons.Default.SkipPrevious, "पिछला गाना", tint = if (canPrev) Color.White else Soft, modifier = Modifier.size(28.dp)) }
                         IconButton(
                             onClick = { if (player.isPlaying) player.pause() else player.play() },
                             modifier = Modifier.size(56.dp).background(
                                 Brush.linearGradient(listOf(Color(0xFFFBBF24), Color(0xFFF97316))), CircleShape
                             )
-                        ) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Night, modifier = Modifier.size(30.dp)) }
-                        Spacer(Modifier.width(18.dp))
+                        ) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (isPlaying) "रोकें" else "चलाएं", tint = Night, modifier = Modifier.size(30.dp)) }
                         IconButton(
-                            onClick = { if (canNext) playItem(visible[idx + 1]) },
+                            onClick = { if (canNext) playItem(displayList[idx + 1]) },
                             enabled = canNext
-                        ) { Icon(Icons.Default.SkipNext, "अगला", tint = if (canNext) Color.White else Soft, modifier = Modifier.size(28.dp)) }
+                        ) { Icon(Icons.Default.SkipNext, "अगला गाना", tint = if (canNext) Color.White else Soft, modifier = Modifier.size(28.dp)) }
+                        IconButton(onClick = {
+                            repeatMode = when (repeatMode) {
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                else -> Player.REPEAT_MODE_OFF
+                            }
+                            player.repeatMode = repeatMode
+                        }) { Text(if (repeatMode == Player.REPEAT_MODE_ONE) "🔂" else "🔁", fontSize = 20.sp, color = if (repeatMode == Player.REPEAT_MODE_OFF) Soft else Gold) }
                     }
                     Slider(value = (progress / total).coerceIn(0f, 1f),
                         onValueChange = { progress = it * total; player.seekTo(progress.toLong()) },
@@ -461,86 +559,123 @@ private fun StatPill(text: String) {
 }
 
 @Composable
+private fun BadgePill(text: String, bg: Color, fg: Color) {
+    Box(
+        Modifier.background(bg, RoundedCornerShape(8.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    ) { Text(text, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
 private fun TrackCard(
     track: Ringtone, favorite: Boolean, playing: Boolean,
     onFavorite: () -> Unit, onPlay: () -> Unit, onMenu: () -> Unit
 ) {
     val isShiva = track.category == "शिव जी"
+    val isGanesh = track.category == "गणेश जी"
+    val isLatest = track.id.startsWith("latest-")
+    val isOffline = track.audioUrl.startsWith("asset://")
     val borderColor = when {
         playing && isShiva -> Violet
         playing -> Gold
         else -> Color(0xFF2E2A4A)
     }
     val playsSuffix = if (track.playsCount > 0) " • ▶ ${track.playsCount} बार" else ""
-    Row(
+    val avatarEmoji = when (track.category) {
+        "शिव जी" -> "🔱"
+        "गणेश जी" -> "🕉️"
+        else -> "🙏"
+    }
+    val avatarBrush = when {
+        isShiva -> Brush.linearGradient(listOf(Violet, Color(0xFF6366F1)))
+        isGanesh -> Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEA580C)))
+        else -> Brush.linearGradient(listOf(Color(0xFFEC4899), Violet))
+    }
+    Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF241E42), Card)), RoundedCornerShape(20.dp))
             .border(if (playing) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(20.dp))
-            .clickable { onPlay() }
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(52.dp).background(
-                Brush.linearGradient(
-                    if (isShiva) listOf(Violet, Color(0xFF6366F1))
-                    else listOf(Color(0xFFF59E0B), Color(0xFFEA580C))
-                ),
-                RoundedCornerShape(16.dp)
-            ),
-            contentAlignment = Alignment.Center
-        ) { Text(if (isShiva) "🔱" else "🕉️", fontSize = 24.sp) }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(5.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.background(
-                        if (isShiva) Color(0xFF2E1065) else Color(0xFF451A03),
-                        RoundedCornerShape(8.dp)
-                    ).padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(track.category, color = if (isShiva) Color(0xFFDDD6FE) else Color(0xFFFCD34D),
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(track.mood, color = Soft, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                "⏱ ${formatDuration(track.durationSec)} • ${track.toneType}$playsSuffix",
-                color = Soft, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            if (playing) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onPlay() }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(56.dp).background(avatarBrush, RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) { Text(avatarEmoji, fontSize = 26.sp) }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(5.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                    listOf(6, 13, 9, 12).forEach { h ->
-                        Box(
-                            Modifier.width(3.dp).height(h.dp)
-                                .background(if (isShiva) Violet else Gold, RoundedCornerShape(3.dp))
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BadgePill(
+                        track.category,
+                        if (isShiva) Color(0xFF2E1065) else if (isGanesh) Color(0xFF451A03) else Color(0xFF500724),
+                        if (isShiva) Color(0xFFDDD6FE) else Color(0xFFFCD34D)
+                    )
+                    if (isLatest) BadgePill("NEW", Color(0xFFDC2626), Color.White)
+                    if (isOffline) BadgePill("OFFLINE", Color(0xFF065F46), Color(0xFFA7F3D0))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${track.mood} • ⏱ ${formatDuration(track.durationSec)} • ${track.toneType}$playsSuffix",
+                    color = Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (playing) {
+                    Spacer(Modifier.height(5.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                        listOf(6, 13, 9, 12).forEach { h ->
+                            Box(
+                                Modifier.width(3.dp).height(h.dp)
+                                    .background(if (isShiva) Violet else Gold, RoundedCornerShape(3.dp))
+                            )
+                        }
                     }
                 }
             }
+            IconButton(onClick = onFavorite) {
+                Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    if (favorite) "पसंदीदा हटाएं" else "पसंदीदा जोड़ें",
+                    tint = if (favorite) Color(0xFFFB7185) else Soft, modifier = Modifier.size(22.dp))
+            }
+            IconButton(
+                onClick = onPlay,
+                modifier = Modifier.size(52.dp).background(
+                    if (isShiva) Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF6366F1)))
+                    else Brush.linearGradient(listOf(Color(0xFFFBBF24), Color(0xFFF97316))),
+                    CircleShape
+                )
+            ) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    if (playing) "रोकें" else "सुनें",
+                    tint = if (isShiva) Color.White else Night, modifier = Modifier.size(28.dp))
+            }
+            IconButton(onClick = onMenu) { Icon(Icons.Default.MoreVert, "और विकल्प", tint = Soft) }
         }
-        IconButton(onClick = onFavorite) {
-            Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null,
-                tint = if (favorite) Color(0xFFFB7185) else Soft, modifier = Modifier.size(22.dp))
-        }
-        IconButton(
-            onClick = onPlay,
-            modifier = Modifier.size(48.dp).background(
-                if (isShiva) Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF6366F1)))
-                else Brush.linearGradient(listOf(Color(0xFFFBBF24), Color(0xFFF97316))),
-                CircleShape
-            )
+        Row(
+            Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null,
-                tint = if (isShiva) Color.White else Night, modifier = Modifier.size(26.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(if (isShiva) Violet else Gold, RoundedCornerShape(999.dp))
+                    .clickable { onMenu() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text("🔔 रिंगटोन सेट करें", color = if (isShiva) Color.White else Night, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(Card, RoundedCornerShape(999.dp))
+                    .border(1.dp, Color(0xFF393750), RoundedCornerShape(999.dp))
+                    .clickable { onMenu() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text("⬇️ सेव करें", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        IconButton(onClick = onMenu) { Icon(Icons.Default.MoreVert, null, tint = Soft) }
     }
 }
